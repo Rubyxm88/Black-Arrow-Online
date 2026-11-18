@@ -841,7 +841,7 @@ jobs:
     - name: Publish
       run: |
         if ! out=$(gh release upload "$TAG" BlackArrowOnline-mac-update.zip \
-            mac-version.txt 2>&1); then
+            mac-version.txt --clobber 2>&1); then
           echo "::error::$(echo "$out" | tr '\n' ' ')"
           exit 1
         fi
@@ -1080,7 +1080,7 @@ jobs:
     - name: Publish
       run: |
         if ! out=$(gh release upload "$TAG" BlackArrowOnline-linux-update.tar.gz \
-            linux-version.txt 2>&1); then
+            linux-version.txt --clobber 2>&1); then
           echo "::error::$(echo "$out" | tr '\n' ' ')"
           exit 1
         fi
