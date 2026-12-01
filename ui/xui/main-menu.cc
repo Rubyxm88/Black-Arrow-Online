@@ -1692,7 +1692,7 @@ void MainMenuExperimentalView::Draw()
     ImGui::Dummy(ImVec2(0, 10 * g_viewport_mgr.m_scale));
     if (ImGui::Button("Reset to Defaults")) {
         g_config.perf.frame_pacing = false;
-        g_config.perf.smooth_game_time = false;
+        g_config.perf.smooth_game_time = true;
         g_config.perf.prelight = true;
         g_config.perf.hard_sse = true;
         g_config.perf.gpu_depth_copy = true;

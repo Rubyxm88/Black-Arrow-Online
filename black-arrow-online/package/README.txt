@@ -188,7 +188,7 @@ game freezes.
 EXPERIMENTAL SETTINGS
 ---------------------
 Machine > Settings > Experimental has speed and smoothness tests:
-- Frame pacing and Smooth game time (off by default) can make 30 fps feel
+- Frame pacing (off by default) and Smooth game time (on) can make 30 fps feel
   smoother.
 - Pre-light, Hard SSE and GPU depth copy (on by default) cut freezes and
   speed the game up.

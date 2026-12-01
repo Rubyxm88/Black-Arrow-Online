@@ -475,10 +475,10 @@ perf:
                  # the console's vblank schedule, so pictures change evenly
     type: bool
     default: false
-  smooth_game_time:  # Experimental: Black Arrow's world moves by whole
+  smooth_game_time:  # Black Arrow's world moves by whole
                      # vblanks each frame, as on a console
     type: bool
-    default: false
+    default: true
   gpu_depth_copy:  # Experimental: a depth buffer read as a texture is
                    # converted on the GPU, not copied through Xbox RAM
     type: bool

@@ -1054,20 +1054,17 @@ static bool frame_queue_take(uint32_t vblanks, uint32_t flip_vblank,
  * 30 fps every step is two vblanks. In xemu it starts when the emulated CPU
  * and GPU let it go, up to a frame early or late in busy views, so the world
  * steps 20 ms, then 45, while the screen changes every 33 ms. The main loop
- * is told a time that moves by the vblanks between the game's last two
- * Presents instead (each is read just after its vblank wait), or by the
- * real time since the last read when there was no new Present (the game
- * sometimes runs a pass between two pictures); that time is taken off the
- * step of the next Present, so the world keeps to the Presents. Presents are
- * on real vblanks, so that time keeps up with real time by itself; it goes
- * back to real time only after a stall or when six vblanks away.
+ * is told a time that moves by a steady step instead: whole vblanks at a
+ * steady rate, the average of the last passes when it is between two rates.
+ * How far that time is behind real time, over some passes, is made up a
+ * little each step, and more when it is over 2.5 vblanks off. Real time is
+ * used again only after a stall or when six vblanks away.
  */
 static uint64_t game_clock_given, game_clock_real, game_clock_tsc0;
 static uint64_t game_clock_present, game_present_tsc;
 static uint32_t game_clock_vblank0;
 static double game_clock_avg;
-/* Given on passes with no new Present since the last one */
-static uint64_t game_clock_early;
+static double game_clock_lag;
 
 void xemu_game_present(uint64_t tsc)
 {
@@ -1093,29 +1090,32 @@ uint64_t xemu_game_clock(uint64_t tsc)
         game_clock_given = game_clock_real = tsc;
         game_clock_present = game_present_tsc;
         game_clock_avg = 2 * v;
-        game_clock_early = 0;
+        game_clock_lag = 0;
         return tsc;
     }
     uint64_t real = tsc - game_clock_real;
     game_clock_real = tsc;
     game_clock_avg += (real - game_clock_avg) / 16;
     int64_t usual = MAX(1, llround(game_clock_avg / v));
-    int64_t steps = usual;
-    bool no_present = true;
-    if (game_clock_present && game_present_tsc > game_clock_present) {
-        steps = llround((double)(game_present_tsc - game_clock_present) / v);
-        steps = MIN(MAX(steps, 1), 6);
-        no_present = false;
-    }
+    bool no_present = !game_clock_present ||
+                      game_present_tsc <= game_clock_present;
     game_clock_present = game_present_tsc;
-    uint64_t step;
-    if (no_present) {
-        step = MIN(real, (uint64_t)(usual * v));
-        game_clock_early += step;
-    } else {
-        step = steps * v > game_clock_early ? steps * v - game_clock_early : 0;
-        game_clock_early = 0;
+    double lag = (double)(int64_t)(tsc - game_clock_given);
+    if (fabs(lag - game_clock_avg) > 2.5 * v) {
+        /* The rate changed: follow it sooner */
+        game_clock_avg += (real - game_clock_avg) * 3 / 16;
     }
+    double base = fabs(game_clock_avg / v - usual) < 0.3 ? usual * (double)v
+                                                         : game_clock_avg;
+    double err = lag - base;
+    game_clock_lag += (err - game_clock_lag) / 8;
+    double fix = MIN(MAX(game_clock_lag / 16, -(double)v / 8), (double)v / 8);
+    if (err > 2.5 * v) {
+        fix += (err - 2.5 * v) / 2;
+    } else if (err < -2.5 * v) {
+        fix += (err + 2.5 * v) / 4;
+    }
+    uint64_t step = MAX(base + fix, 0);
     int64_t ahead = (int64_t)(tsc - game_clock_given) - (int64_t)step;
     bool reset = ahead > 6 * v || ahead < -6 * v;
     /* Never back in time: ahead of real time, wait for it */
@@ -1123,7 +1123,7 @@ uint64_t xemu_game_clock(uint64_t tsc)
                      : ahead < -6 * v ? 0
                                       : step;
     if (reset) {
-        game_clock_early = 0;
+        game_clock_lag = 0;
     }
     game_clock_given += given;
     xemu_diag_world_step(real, given, usual * v);
