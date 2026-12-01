@@ -232,7 +232,6 @@ bool Win32DxgiPresenter::CreateSharedResources(int width, int height)
                     "win32_dxgi_present: FBO incomplete (status=0x%X, "
                     "GLError=%u, w=%d, h=%d)\n",
                     status, glGetError(), width, height);
-            ReleaseSharedResources();
             return false;
         }
 
@@ -245,6 +244,7 @@ bool Win32DxgiPresenter::CreateSharedResources(int width, int height)
     glBindTexture(GL_TEXTURE_2D, 0);
 
     if (!create_fbo(m_render_fbo, m_render_tex)) {
+        ReleaseSharedResources();
         return false;
     }
 
@@ -285,10 +285,23 @@ bool Win32DxgiPresenter::CreateSharedResources(int width, int height)
         return false;
     }
 
-    if (!create_fbo(m_interop_fbo, m_interop_tex)) {
+    /* OpenGL may use the shared texture only while it is locked. Unlocked,
+       NVIDIA reports its framebuffer as unsupported (0x8CDD). */
+    if (!m_wgl_dx_lock_objects_nv(m_wgl_device, 1, &m_wgl_object)) {
+        fprintf(stderr,
+                "win32_dxgi_present: wglDXLockObjectsNV failed (WinError=0x%X)"
+                "\n",
+                static_cast<unsigned int>(GetLastError()));
+        ReleaseSharedResources();
         return false;
     }
+    bool interop_ok = create_fbo(m_interop_fbo, m_interop_tex);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    m_wgl_dx_unlock_objects_nv(m_wgl_device, 1, &m_wgl_object);
+    if (!interop_ok) {
+        ReleaseSharedResources();
+        return false;
+    }
 
     m_width = width;
     m_height = height;
@@ -582,7 +595,6 @@ void Win32DxgiPresenter::EndFrame(bool vsync)
         Cleanup();
         return;
     }
-    m_wgl_dx_lock_objects_nv(m_wgl_device, 1, &m_wgl_object);
 
     // Blit from render FBO to interop FBO with vertical flip to convert OpenGL
     // (Y-up) to D3D11 (Y-down)
